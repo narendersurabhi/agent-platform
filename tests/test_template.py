@@ -104,3 +104,15 @@ def test_answers_are_recorded_for_updates(service):
     assert answers["project_name"] == "demo-service"
     assert answers["package_name"] == "demo_service"
     assert answers["_src_path"]
+
+
+@pytest.mark.spec("FR-009")
+@pytest.mark.parametrize("base", ["platform", "rendered"])
+def test_experiment_guidance_and_pr_evidence(service, base):
+    root = ROOT if base == "platform" else service
+    spec = (root / "specs/_template/spec.md").read_text()
+    plan = (root / "specs/_template/plan.md").read_text()
+    pr = (root / ".github/pull_request_template.md").read_text()
+    assert all(word in spec.lower() for word in ("hypothesis", "baseline", "decision criteria"))
+    assert all(word in plan.lower() for word in ("off-the-shelf", "version", "constraints"))
+    assert "## Acceptance evidence" in pr

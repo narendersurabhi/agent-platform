@@ -86,3 +86,31 @@ def test_current_branch_works_before_the_first_commit(tmp_path, monkeypatch):
     subprocess.run(["git", "init", "-q", "-b", "spec/001-x", str(tmp_path)], check=True)
     monkeypatch.setattr(branch_policy, "ROOT", tmp_path)
     assert branch_policy.current_branch() == "spec/001-x"
+
+
+@pytest.mark.spec("FR-008")
+def test_analyze_allows_unfinished_tasks(repo):
+    tasks = repo / "specs" / "004-search-api" / "tasks.md"
+    tasks.write_text("- [ ] T001 write tests\n")
+    assert violations("spec/004-search-api", [], repo, analyze=True) == []
+
+
+@pytest.mark.spec("FR-008")
+@pytest.mark.parametrize("filename", ["spec.md", "plan.md", "tasks.md"])
+def test_active_clarifications_block_analysis_and_readiness(repo, filename):
+    file = repo / "specs" / "004-search-api" / filename
+    with file.open("a") as stream:
+        stream.write("\n- [NEEDS CLARIFICATION: acceptable latency?]\n")
+    assert violations("spec/004-search-api", [], repo) == []
+    for mode in ("analyze", "ready"):
+        [problem] = violations("spec/004-search-api", [], repo, **{mode: True})
+        assert f"/{filename}:" in problem and "acceptable latency" in problem
+
+
+@pytest.mark.spec("FR-008")
+def test_comments_do_not_create_tasks_or_clarifications(repo):
+    directory = repo / "specs" / "004-search-api"
+    (directory / "spec.md").write_text("<!-- [NEEDS CLARIFICATION: example] -->\n")
+    (directory / "tasks.md").write_text("<!--\n- [x] example\n-->\n")
+    [problem] = violations("spec/004-search-api", [], repo, ready=True)
+    assert "no checklist tasks" in problem
