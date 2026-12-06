@@ -17,6 +17,11 @@
 
 ---
 
+## Experiment (if applicable)
+<!-- State the hypothesis, current baseline, candidate integrations, and decision criteria.
+     Define what evidence leads to adopt, iterate, or stop. Name a timebox or budget,
+     how to reproduce the result, and what will not be deployed or shipped. -->
+
 ## Functional requirements
 <!-- IDs continue from the highest ID used in any existing spec. Never reuse an ID. -->
 

@@ -15,6 +15,14 @@ specs/
 | Spec | Status |
 |---|---|
 | [001-platform-foundation](001-platform-foundation/spec.md): conventions, ADRs, contract and layer checks, service template | Implemented |
+| [003-sdd-workflow](003-sdd-workflow/spec.md): experiment guidance and readiness checks | Implemented |
+
+## Experiments and small changes
+
+A spec can test a hypothesis without promising to ship a feature. For a framework spike
+or integration experiment, record the baseline, pinned versions, timebox, and what would
+make you adopt, iterate, or stop. Keep the scope and artifacts small. For minor fixes,
+cite the affected requirement and keep the existing `fix/` workflow.
 
 ## Workflow
 
@@ -34,6 +42,18 @@ specs/
 7. **Pull request.** Run `uv run python scripts/branch_policy.py --ready`, which checks that
    all tasks are ticked. Then push (the pre-push hook runs the full test suite) and open a PR
    into `main`. The template has a checklist. `main` rejects direct pushes.
+
+### Analyze before implementation; reconcile before opening the PR
+
+Run `uv run python scripts/branch_policy.py --analyze` after drafting the three files.
+It checks for unresolved clarifications and a task checklist without requiring tasks to
+be done. Then compare the spec, plan and tasks: each requirement needs acceptance
+criteria, a task, and planned test evidence; check for drift and unapproved exceptions.
+
+Before opening the PR, compare the actual implementation and test or experiment results
+against every changed requirement. Record evidence in the PR, reopen tasks for gaps,
+and rerun `--ready` and the local quality gates. For experiments, record the result
+even if the recommendation is to stop.
 
 Suggested commit sequence on a feature branch, so the SDD order shows in history:
 `spec: …` (spec/plan/tasks) → `test: …` (failing tests) → `feat: …` (implementation and docs).

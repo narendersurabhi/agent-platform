@@ -8,7 +8,8 @@
 
 Usage:
     python scripts/branch_policy.py              # current branch; changes vs origin/main
-    python scripts/branch_policy.py --ready      # also require all tasks ticked (before a PR)
+    python scripts/branch_policy.py --analyze    # check feature artifacts before implementation
+    python scripts/branch_policy.py --ready      # analyze and require every task ticked
     python scripts/branch_policy.py --branch B [--changed FILE ...]
 """
 
@@ -25,11 +26,45 @@ PROTECTED = {"main", "master"}
 BRANCH = re.compile(r"^(?P<kind>spec|fix|chore|docs)/(?P<rest>[a-z0-9][a-z0-9._-]*)$")
 SPEC_BRANCH = re.compile(r"^(?P<num>\d{3})-[a-z0-9][a-z0-9-]*$")
 SPEC_FILES = ("spec.md", "plan.md", "tasks.md")
+COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
+CLARIFICATION = re.compile(r"\[NEEDS CLARIFICATION(?=[:\]\s])", re.IGNORECASE)
+TASK = re.compile(r"^\s*[-*+]\s+\[([ xX])\](?:\s|$)")
 CODE = ("src/", "tests/", "scripts/", "deploy/", "Dockerfile", "docker-compose")
 
 
+def _artifact_violations(spec_dir: Path, root: Path, ready: bool) -> list[str]:
+    problems = []
+    for filename in SPEC_FILES:
+        path = spec_dir / filename
+        if not path.is_file():
+            continue  # the branch check reports missing files
+        relative = path.relative_to(root).as_posix()
+        content = COMMENT.sub(
+            lambda match: "\n" * match[0].count("\n"), path.read_text(encoding="utf-8")
+        )
+        has_tasks = False
+        for number, line in enumerate(content.splitlines(), 1):
+            if CLARIFICATION.search(line):
+                problems.append(f"{relative}:{number}: unresolved clarification: {line.strip()}")
+            if filename != "tasks.md":
+                continue
+            match = TASK.match(line)
+            if match:
+                has_tasks = True
+                if ready and match[1] == " ":
+                    problems.append(f"unfinished task in {relative}: {line.strip()}")
+        if filename == "tasks.md" and not has_tasks:
+            problems.append(f"{relative}: no checklist tasks")
+    return problems
+
+
 def violations(
-    branch: str, changed: list[str], root: Path = ROOT, ready: bool = False
+    branch: str,
+    changed: list[str],
+    root: Path = ROOT,
+    ready: bool = False,
+    *,
+    analyze: bool = False,
 ) -> list[str]:
     if branch == "HEAD":
         return []  # detached HEAD (rebase, bisect): nothing to check
@@ -52,14 +87,8 @@ def violations(
             for name in SPEC_FILES
             if not (spec_dir / name).is_file()
         ]
-        tasks = spec_dir / "tasks.md"
-        if ready and tasks.is_file():
-            open_tasks = [
-                line.strip()
-                for line in tasks.read_text(encoding="utf-8").splitlines()
-                if line.lstrip().startswith("- [ ]")
-            ]
-            problems += [f"unfinished task in specs/{rest}/tasks.md: {t}" for t in open_tasks]
+        if analyze or ready:
+            problems.extend(_artifact_violations(spec_dir, root, ready))
 
     if kind == "docs":
         problems += [f"docs branch changes code: {f}" for f in changed if f.startswith(CODE)]
@@ -89,13 +118,14 @@ def _changed_vs_main() -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--branch", help="defaults to the current branch")
-    parser.add_argument("--ready", action="store_true", help="require all tasks ticked")
+    parser.add_argument("--analyze", action="store_true", help="check feature spec artifacts")
+    parser.add_argument("--ready", action="store_true", help="analyze and require all tasks ticked")
     parser.add_argument("--changed", nargs="*", help="defaults to the diff against main")
     args = parser.parse_args(argv)
 
     branch = args.branch or current_branch()
     changed = args.changed if args.changed is not None else _changed_vs_main()
-    problems = violations(branch, changed, ready=args.ready)
+    problems = violations(branch, changed, ready=args.ready, analyze=args.analyze)
     for p in problems:
         print(f"branch-policy: {p}", file=sys.stderr)
     return 1 if problems else 0
