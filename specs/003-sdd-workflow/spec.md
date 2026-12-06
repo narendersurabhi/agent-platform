@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft |
+| **Status** | Implemented |
 | **Created** | 2026-12-06 |
 | **Plan** | [plan.md](plan.md) · **Tasks** [tasks.md](tasks.md) |
 
